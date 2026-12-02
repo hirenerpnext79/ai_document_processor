@@ -1,0 +1,89 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "naming_series:",
+ "creation": "2026-07-21 13:07:05.639987",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "naming_series",
+  "prompt_name",
+  "purpose",
+  "active",
+  "column_break_ziwu",
+  "section_break_smds",
+  "prompt"
+ ],
+ "fields": [
+  {
+   "fieldname": "prompt_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Prompt Name",
+   "reqd": 1
+  },
+  {
+   "fieldname": "purpose",
+   "fieldtype": "Select",
+   "label": "Purpose",
+   "options": "General\nSummarization\nExtraction"
+  },
+  {
+   "fieldname": "prompt",
+   "fieldtype": "Code",
+   "in_list_view": 1,
+   "label": "Prompt",
+   "reqd": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "Is Active"
+  },
+  {
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "label": "Naming Series",
+   "options": "PMT-.#####"
+  },
+  {
+   "fieldname": "column_break_ziwu",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "section_break_smds",
+   "fieldtype": "Section Break"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-10-01 15:01:46.730171",
+ "modified_by": "Administrator",
+ "module": "Hns AI Document Processor",
+ "name": "Hns AI Prompt",
+ "naming_rule": "By \"Naming Series\" field",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "prompt_name"
+}

@@ -1,5 +1,5 @@
 [project]
-name = "ai_document_processor"
+name = "hns_ai_document_processor"
 authors = [
     { name = "Hns", email = "hns@example.com"}
 ]
