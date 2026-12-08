@@ -14,23 +14,52 @@ except ImportError:
 
 from hns_ai_document_processor.ai_services import generate
 
+def _get_allowed_provider_names(user):
+    if not user or user == "Guest":
+        return []
+
+    roles = frappe.get_roles(user)
+    allowed_by_user = frappe.get_all(
+        "Hns AI Provider Access",
+        filters={"parenttype": "Hns AI Provider", "access_type": "User", "user": user},
+        pluck="parent",
+        ignore_permissions=True,
+    )
+    allowed_by_role = (
+        frappe.get_all(
+            "Hns AI Provider Access",
+            filters={"parenttype": "Hns AI Provider", "access_type": "Role", "role": ("in", roles)},
+            pluck="parent",
+            ignore_permissions=True,
+        )
+        if roles
+        else []
+    )
+    return list(dict.fromkeys([*allowed_by_user, *allowed_by_role]))
+
+
 @frappe.whitelist()
 def get_default_ai_provider(user=None):
     if not user:
         user = frappe.session.user
-        
+
+    allowed_providers = _get_allowed_provider_names(user)
+    if not allowed_providers:
+        return None
+
     roles = frappe.get_roles(user)
-    
+
     provider = frappe.get_all(
         "Hns AI Provider Access",
         filters={
+            "parenttype": "Hns AI Provider",
             "access_type": "User",
             "user": user,
-            "is_default": 1
+            "is_default": 1,
         },
         pluck="parent",
         limit=1,
-        ignore_permissions=True
+        ignore_permissions=True,
     )
 
     if provider and frappe.db.get_value("Hns AI Provider", provider[0], "is_active") == 1:
@@ -40,13 +69,14 @@ def get_default_ai_provider(user=None):
         provider = frappe.get_all(
             "Hns AI Provider Access",
             filters={
+                "parenttype": "Hns AI Provider",
                 "access_type": "Role",
                 "role": ("in", roles),
-                "is_default": 1
+                "is_default": 1,
             },
             pluck="parent",
             limit=1,
-            ignore_permissions=True
+            ignore_permissions=True,
         )
 
         if provider and frappe.db.get_value("Hns AI Provider", provider[0], "is_active") == 1:
@@ -54,11 +84,11 @@ def get_default_ai_provider(user=None):
 
     latest_active = frappe.get_all(
         "Hns AI Provider",
-        filters={"is_active": 1},
+        filters={"is_active": 1, "name": ("in", allowed_providers)},
         order_by="creation desc",
         limit=1,
         pluck="name",
-        ignore_permissions=True
+        ignore_permissions=True,
     )
 
     if latest_active:
@@ -329,45 +359,35 @@ def auto_extract_sales_order(doc, method):
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def get_provider_query(doctype, txt, searchfield, start, page_len, filters):
-    user = frappe.session.user
-    roles = frappe.get_roles(user)
-    
-    allowed_by_user = frappe.get_all(
-        "Hns AI Provider Access",
-        filters={"access_type": "User", "user": user},
-        pluck="parent",
-        ignore_permissions=True
-    )
-    
-    allowed_by_role = []
-    if roles:
-        allowed_by_role = frappe.get_all(
-            "Hns AI Provider Access",
-            filters={"access_type": "Role", "role": ("in", roles)},
-            pluck="parent",
-            ignore_permissions=True
-        )
-        
-    allowed_providers = list(set(allowed_by_user + allowed_by_role))
-    
+    allowed_providers = _get_allowed_provider_names(frappe.session.user)
+    if not allowed_providers:
+        return []
+
     searchfield = searchfield or "name"
     start = int(start) if start else 0
     page_len = int(page_len) if page_len else 20
-    
+
     query_filters = [
-        [searchfield, "like", f"%{txt}%"],
-        ["is_active", "=", 1]
+        ["is_active", "=", 1],
+        ["name", "in", allowed_providers],
     ]
-    
-    if allowed_providers:
-        query_filters.append(["name", "in", allowed_providers])
-    
+    or_filters = (
+        [
+            [searchfield, "like", f"%{txt}%"],
+            ["provider_name", "like", f"%{txt}%"],
+            ["model", "like", f"%{txt}%"],
+        ]
+        if txt
+        else None
+    )
+
     return frappe.get_all(
         "Hns AI Provider",
         filters=query_filters,
+        or_filters=or_filters,
         fields=["name", "provider_name"],
         limit_start=start,
         limit_page_length=page_len,
         as_list=True,
-        ignore_permissions=True
+        ignore_permissions=True,
     )

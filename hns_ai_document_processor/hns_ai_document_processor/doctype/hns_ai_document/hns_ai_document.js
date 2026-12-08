@@ -5,17 +5,6 @@ frappe.ui.form.on('Hns AI Document', {
                 query: "hns_ai_document_processor.api.get_provider_query"
             };
         });
-        
-        if (!frm.doc.provider && frm.is_new()) {
-            frappe.call({
-                method: "hns_ai_document_processor.api.get_default_ai_provider",
-                callback: function(r) {
-                    if (r.message) {
-                        frm.set_value("provider", r.message);
-                    }
-                }
-            });
-        }
     },
     document_type: function(frm) {
         update_file_label(frm);
@@ -26,6 +15,8 @@ frappe.ui.form.on('Hns AI Document', {
     },
     refresh: function (frm) {
         update_file_label(frm);
+        bind_provider_empty_notice(frm);
+        sync_provider_availability(frm);
         if (!frm.is_new() && frm.doc.pdf_file && frm.doc.provider && frm.doc.prompt && ['Pending', 'Failed'].includes(frm.doc.status)) {
             frm.add_custom_button(__('Generate AI Response'), function () {
                 frappe.call({
@@ -83,4 +74,59 @@ function validate_attachment_extension(frm) {
             indicator: 'orange'
         });
     }
+}
+
+function get_no_provider_message() {
+    return __('No active Hns AI Provider is assigned for user {0}. Please configure access in Hns AI Provider.', [
+        frappe.utils.escape_html(frappe.session.user)
+    ]);
+}
+
+function show_no_provider_msgprint() {
+    frappe.msgprint({
+        title: __('No AI Provider Available'),
+        message: get_no_provider_message(),
+        indicator: 'red'
+    });
+}
+
+function bind_provider_empty_notice(frm) {
+    const field = frm.get_field('provider');
+    if (!field || !field.$input || field.$input.data('provider-notice-bound')) {
+        return;
+    }
+    field.$input.data('provider-notice-bound', true);
+    field.$input.on('focus', function () {
+        if (frm.__has_accessible_provider === false) {
+            show_no_provider_msgprint();
+        }
+    });
+}
+
+function sync_provider_availability(frm) {
+    frappe.call({
+        method: "hns_ai_document_processor.api.get_default_ai_provider",
+        callback: function(r) {
+            const default_provider = r && r.message ? r.message : null;
+            if (default_provider) {
+                frm.__has_accessible_provider = true;
+                frm.set_df_property('provider', 'description', '');
+                frm.set_df_property('provider', 'filter_description', '');
+                if (!frm.doc.provider && frm.is_new()) {
+                    frm.set_value("provider", default_provider);
+                }
+                return;
+            }
+
+            frm.__has_accessible_provider = false;
+            const msg = get_no_provider_message();
+            const red_msg = `<span class="text-danger" style="color: var(--red-600, #dc2626);">${msg}</span>`;
+            frm.set_df_property('provider', 'description', red_msg);
+            frm.set_df_property('provider', 'filter_description', red_msg);
+            if (!frm.__provider_popup_shown && !frm.doc.provider) {
+                frm.__provider_popup_shown = true;
+                show_no_provider_msgprint();
+            }
+        }
+    });
 }

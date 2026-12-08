@@ -25,8 +25,8 @@ app_license = "mit"
 # ------------------
 
 # include js, css files in header of desk.html
-# app_include_css = "/assets/hns_ai_document_processor/css/hns_ai_document_processor.css"
-# app_include_js = "/assets/hns_ai_document_processor/js/hns_ai_document_processor.js"
+app_include_css = "/assets/hns_ai_document_processor/css/attachments_merge.css?v=08.12.26.02"
+app_include_js = "/assets/hns_ai_document_processor/js/attachments_merge.js?v=08.12.26.02"
 
 # include js, css files in header of web template
 # web_include_css = "/assets/hns_ai_document_processor/css/hns_ai_document_processor.css"
@@ -255,5 +255,8 @@ doc_events = {
     },
     "Sales Order": {
         "before_validate": "hns_ai_document_processor.api.auto_extract_sales_order"
-    }
+    },
+    "File": {
+        "on_trash": "hns_ai_document_processor.merge_pdf.reset_merged_images_on_pdf_delete"
+    },
 }
