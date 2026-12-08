@@ -1,7 +1,7 @@
 import json
 import frappe
 from frappe import _
-from hns_ai_document_processor.ai_services import generate
+from hns_ai_document_processor.api import generate_with_provider
 from hns_ai_document_processor.file import process_file_with_ai
 from .utils import extract_document_text, get_file_extension
 
@@ -76,7 +76,7 @@ def generate_response(docname, user=None):
         provider = frappe.get_doc("Hns AI Provider", doc.provider)
         prompt = frappe.get_doc("Hns AI Prompt", doc.prompt)
 
-        ai_response_text, usage_metadata = generate(provider, prompt, doc.extracted_text)
+        ai_response_text, usage_metadata = generate_with_provider(provider, prompt.prompt, doc.extracted_text)
         process_ai_response(doc, ai_response_text, usage_metadata)
 
         doc.status = "Completed"

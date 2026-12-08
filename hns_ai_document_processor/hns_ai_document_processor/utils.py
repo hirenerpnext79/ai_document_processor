@@ -414,17 +414,23 @@ def extract_image_text(file_url, content=None):
         content = content.encode("utf-8", errors="surrogateescape")
 
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
         import pytesseract
     except ImportError as e:
         frappe.log_error(title="OCR Libraries Missing", message=str(e))
         frappe.throw(_("OCR libraries (pytesseract or Pillow) are not installed. Please install them."))
 
     try:
-        image = Image.open(io.BytesIO(content))
-        if image.mode not in ("RGB", "L"):
-            image = image.convert("RGB")
-        text = pytesseract.image_to_string(image)
+        with Image.open(io.BytesIO(content)) as src_image:
+            image = ImageOps.exif_transpose(src_image)
+            if image.mode in ("RGBA", "LA", "PA") or (image.mode == "P" and "transparency" in image.info):
+                rgba = image.convert("RGBA")
+                bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                bg.paste(rgba, mask=rgba.split()[3])
+                image = bg
+            elif image.mode not in ("RGB", "L"):
+                image = image.convert("RGB")
+            text = pytesseract.image_to_string(image)
         extracted_text = (text or "").strip()
         if not extracted_text:
             frappe.throw(_("No readable text could be extracted from the uploaded image."))

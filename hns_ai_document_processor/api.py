@@ -12,7 +12,9 @@ try:
 except ImportError:
     HAS_OCR_LIBS = False
 
-from hns_ai_document_processor.ai_services import generate
+from hns_common.hns_ai_provider.doctype.hns_ai_provider.hns_ai_provider import (
+    generate_ai_response,
+)
 
 def _get_allowed_provider_names(user):
     if not user or user == "Guest":
@@ -194,6 +196,42 @@ def _extract_text_from_file(file_url, doc_type_name):
         frappe.log_error(message=f"OCR Extraction Failed: {str(e)}", title=f"{doc_type_name} OCR Error")
         return None
 
+def generate_with_provider(provider_doc, prompt_text, extracted_text="", image_base64=None, mime_type=None):
+    service = (provider_doc.provider or "").strip()
+    model = (provider_doc.model or "").strip()
+    base_url = (provider_doc.base_url or "").strip().rstrip("/")
+    api_key = (provider_doc.get_password("api_key") or "").strip()
+
+    for label, value in (("Provider type", service), ("Model", model), ("API Key", api_key), ("Base URL", base_url)):
+        if not value:
+            frappe.throw(_("{0} is missing in Hns AI Provider: {1}").format(label, provider_doc.provider_name or provider_doc.name))
+
+    provider_config = {
+        "provider_doc": provider_doc,
+        "service": service,
+        "model": model,
+        "base_url": base_url,
+        "api_key": api_key,
+    }
+    full_prompt = (
+        f"{prompt_text}\n\nDocument Text:\n{extracted_text}"
+        if extracted_text
+        else f"{prompt_text}\n\nAnalyze the attached image."
+    )
+    response = generate_ai_response(
+        prompt=full_prompt,
+        provider_config=provider_config,
+        base64_data=image_base64,
+        mime_type=mime_type,
+        response_mime_type="application/json",
+    )
+    if not response or not response.get("success"):
+        error_msg = response.get("error") if isinstance(response, dict) and response.get("error") else _("AI request failed.")
+        frappe.throw(error_msg)
+
+    return response["text"], response.get("usage") or {}
+
+
 def _generate_llm_response(prompt_text, extracted_text, doc_type_name, ai_provider=None):
     provider_name = ai_provider or get_default_ai_provider()
     
@@ -203,10 +241,12 @@ def _generate_llm_response(prompt_text, extracted_text, doc_type_name, ai_provid
     provider_doc = frappe.get_doc("Hns AI Provider", provider_name)
    
     try:
-        prompt_doc = frappe._dict(prompt=prompt_text)
-        result, usage = generate(provider_doc, prompt_doc, extracted_text)        
+        result, usage = generate_with_provider(provider_doc, prompt_text, extracted_text)
+        clean_result = result.strip()
+        if clean_result.startswith("```"):
+            clean_result = clean_result.strip("`").lstrip("json").strip()
 
-        data = json.loads(result)
+        data = json.loads(clean_result)
         usage_data = usage if usage else {}
         usage_data["ai_provider"] = provider_doc.name
         data["token_usage"] = json.dumps(usage_data)

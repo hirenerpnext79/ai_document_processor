@@ -1,22 +1,14 @@
 frappe.ui.form.on('File', {
     refresh: function (frm) {
         toggle_prompt_field(frm);
-        if (!frm.is_new() && frm.doc.file_url && !frm.doc.is_folder) {
-            frm.add_custom_button(__('Process with AI'), function () {
-                if (frm.doc.is_processed_with_ai && !frm.doc.prompt) {
-                    frappe.msgprint({
-                        title: __('Missing Prompt'),
-                        message: __('Prompt is required when "Is Processed With AI?" is checked.'),
-                        indicator: 'orange'
-                    });
-                    return;
-                }
-                process_file_with_ai_action(frm);
-            });
-        }
+        toggle_process_with_ai_button(frm);
     },
     is_processed_with_ai: function (frm) {
         toggle_prompt_field(frm);
+        toggle_process_with_ai_button(frm);
+    },
+    prompt: function (frm) {
+        toggle_process_with_ai_button(frm);
     },
     validate: function (frm) {
         if (frm.doc.is_processed_with_ai && !frm.doc.prompt) {
@@ -29,6 +21,22 @@ function toggle_prompt_field(frm) {
     const is_checked = Boolean(frm.doc.is_processed_with_ai);
     frm.toggle_display('prompt', is_checked);
     frm.toggle_reqd('prompt', is_checked);
+}
+
+function toggle_process_with_ai_button(frm) {
+    frm.remove_custom_button(__('Process with AI'));
+
+    if (
+        !frm.is_new() &&
+        frm.doc.file_url &&
+        !frm.doc.is_folder &&
+        frm.doc.is_processed_with_ai &&
+        frm.doc.prompt
+    ) {
+        frm.add_custom_button(__('Process with AI'), function () {
+            process_file_with_ai_action(frm);
+        });
+    }
 }
 
 function process_file_with_ai_action(frm) {

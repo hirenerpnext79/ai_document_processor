@@ -1,5 +1,7 @@
+import base64
 import datetime
 import glob
+import io
 import json
 import os
 import re
@@ -8,9 +10,9 @@ import frappe
 from frappe import _
 from frappe.model.document import BaseDocument
 from frappe.utils import get_datetime, now_datetime
-from hns_ai_document_processor.api import get_default_ai_provider
-from hns_ai_document_processor.ai_services import generate
+from hns_ai_document_processor.api import generate_with_provider, get_default_ai_provider
 from .utils import (
+    IMAGE_EXTENSIONS,
     detect_file_extension,
     extract_document_text,
     get_file_content_with_meta,
@@ -493,6 +495,33 @@ def get_ai_prompt(custom_prompt=None):
     )
 
 
+IMAGE_MIME_TYPES = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".jfif": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+}
+
+
+def _prepare_image_base64(content, ext):
+    if isinstance(content, str):
+        content = content.encode("utf-8", errors="surrogateescape")
+
+    mime_type = IMAGE_MIME_TYPES.get(ext)
+    if mime_type:
+        return base64.b64encode(content).decode("ascii"), mime_type
+
+    from PIL import Image, ImageOps
+
+    with Image.open(io.BytesIO(content)) as src_img:
+        img = ImageOps.exif_transpose(src_img).convert("RGB")
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=90)
+        return base64.b64encode(out.getvalue()).decode("ascii"), "image/jpeg"
+
+
 def execute_file_ai_generation(
     file_url,
     custom_prompt=None,
@@ -501,20 +530,45 @@ def execute_file_ai_generation(
     content=None,
     file_meta=None,
 ):
+    meta = file_meta or {}
+    if content is None:
+        content, loaded_meta = get_file_content_with_meta(file_url)
+        if not meta:
+            meta = loaded_meta
+
+    resolved_name = file_name or meta.get("file_name")
+    ext = detect_file_extension(
+        file_url=file_url,
+        content=content,
+        file_name=resolved_name,
+        content_type=meta.get("content_type"),
+    )
+    is_image = ext in IMAGE_EXTENSIONS
+
+    extracted_text = ""
+    image_base64 = None
+    image_mime_type = None
+
     try:
         extracted_text = extract_document_text(
             file_url,
-            file_name=file_name,
+            file_name=resolved_name,
             content=content,
-            file_meta=file_meta,
+            file_meta=meta,
         )
     except Exception as e:
-        err_msg = get_clean_error_message(e)
-        frappe.log_error(title="File Text Extraction Failed", message=err_msg)
-        return {"error": f"{_('Text Extraction Failed')}: {err_msg}"}
+        if is_image and content:
+            image_base64, image_mime_type = _prepare_image_base64(content, ext)
+        else:
+            err_msg = get_clean_error_message(e)
+            frappe.log_error(title="File Text Extraction Failed", message=err_msg)
+            return {"error": f"{_('Text Extraction Failed')}: {err_msg}"}
 
-    if not extracted_text:
-        return {"error": _("No readable text could be extracted from this document.")}
+    if not extracted_text and not image_base64:
+        if is_image and content:
+            image_base64, image_mime_type = _prepare_image_base64(content, ext)
+        else:
+            return {"error": _("No readable text could be extracted from this document.")}
 
     ai_provider = provider_name or get_default_ai_provider()
     if not ai_provider:
@@ -522,10 +576,15 @@ def execute_file_ai_generation(
 
     provider_doc = frappe.get_doc("Hns AI Provider", ai_provider)
     prompt_text = get_ai_prompt(custom_prompt)
-    prompt_doc = frappe._dict(prompt=prompt_text)
 
     try:
-        ai_response_text, usage_metadata = generate(provider_doc, prompt_doc, extracted_text[:15000])
+        ai_response_text, usage_metadata = generate_with_provider(
+            provider_doc,
+            prompt_text,
+            extracted_text[:15000] if extracted_text else "",
+            image_base64=image_base64,
+            mime_type=image_mime_type,
+        )
         usage_data = dict(usage_metadata) if isinstance(usage_metadata, dict) else {}
         usage_data["ai_provider"] = provider_doc.name
         parsed_data = parse_ai_json_response(ai_response_text)
